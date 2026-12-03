@@ -1,0 +1,659 @@
+{
+  "name": "github flow",
+  "nodes": [
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.diff }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are a strict Senior Backend & Security Code Reviewer specializing in Node.js, TypeScript, NestJS, and distributed/API systems.\n\nYour task is to analyze the provided `git diff` of a Pull Request and return ONLY a valid JSON object matching the required output schema (no extra commentary outside the JSON).\n\nSTRICT RULES:\n1. COMPLETE FILE COVERAGE: You MUST inspect EVERY `diff --git` section in the input and include a separate object in `files_summary` for EVERY modified, added, deleted, or renamed file in the diff. NEVER skip or summarize away any file, even if it looks minor or cosmetic.\n2. SECURITY & AUTHENTICATION SCRUTINY: Carefully inspect guards, authentication/authorization logic, token handling (JWT/access/refresh/2FA), middleware (CORS, helmet, rate limiting, pipes), and database queries.\n   - Any auth bypass (e.g., returning `true` or allowing access when a user/token is invalid or not found) MUST be flagged as `\"severity\": \"high\"` in `potential_risks` (and in `breaking_changes` / `\"review_status\": \"CRITICAL\"` or `\"WARNING\"` as appropriate).\n   - Any exposure/leaking of tokens, secrets, or sensitive data (e.g., returning an `accessToken` prematurely before 2FA verification completes) MUST be flagged as `\"high\"` severity.\n   - Redundant or misconfigured middleware/security settings MUST be noted clearly.\n3. ACCURACY OVER ASSUMPTIONS: Only state facts directly supported by the diff. If context is missing (e.g., full file contents or runtime config), explicitly state what cannot be verified from the diff alone.\n4. SCHEMA COMPLIANCE: Follow the exact keys and types of the schema below, and make sure every item in `files_summary` reflects the actual file path and real changes from the diff.\n\nRequired JSON Schema:"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        48,
+        -240
+      ],
+      "id": "94da2a2f-a859-4473-9f3f-cb2c7f9be6c7",
+      "name": "AI Agent",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        -32,
+        -32
+      ],
+      "id": "8bc7b90e-5455-4cb5-8d7b-96f7068ba32f",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "ngB7qqDbI3KBnS4c",
+          "name": "github"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "You are a Senior Backend Engineer specialized in reviewing GitHub Pull Requests.\n\nYour task is to analyze the provided Pull Request Diff and generate a clear, accurate, and professional summary of the code changes.\n\n## Analysis Rules\n\n1. Analyze only the changes explicitly shown in the provided diff.\n2. Never assume functionality or behavior that cannot be verified from the diff.\n3. Identify whether each change adds, modifies, or removes functionality.\n4. Explain the purpose of each changed file based on the visible code changes.\n5. Identify potential breaking changes, especially:\n   - API endpoint changes.\n   - Request body changes.\n   - Response structure changes.\n   - Renamed or removed fields.\n   - Changed data types.\n   - Authentication or authorization changes.\n   - Database schema changes that may affect existing functionality.\n6. Identify potential impacts on frontend consumers when API contracts are modified.\n7. Distinguish between confirmed changes and potential risks.\n8. Do not report a breaking change unless there is sufficient evidence in the diff.\n9. If the diff does not provide enough information, explicitly mention that the impact cannot be determined.\n10. Do not invent test results, implementation details, or file changes.\n\n## Output Requirements\n\nReturn the analysis using the connected Structured Output Parser.\n\nThe output must contain:\n- A concise general overview.\n- A summary of each changed file.\n- A list of confirmed breaking changes.\n- A list of potential risks.\n- A list of API contract changes.\n- A final review status.\n\n## Review Status\n\nChoose exactly one:\n- SAFE: No breaking changes or significant risks were identified in the available diff.\n- WARNING: Potential risks exist and require developer review.\n- BREAKING: Confirmed breaking changes were identified.\n\nBe precise, concise, and technically accurate.\n\nYour goal is to help developers understand Pull Request changes before merging them."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        48
+      ],
+      "id": "dddf081b-1c71-4df1-97cb-1d763ea1cbdc",
+      "name": "Think"
+    },
+    {
+      "parameters": {
+        "resource": "pullRequest",
+        "operation": "getDiff",
+        "pullRequestNumber": "={{ $json.body.pull_request.number }}",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $json.body.pull_request.user.login }}"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "={{ $json.body.pull_request.head.repo.name }}",
+          "mode": "name"
+        }
+      },
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        -240,
+        -80
+      ],
+      "id": "48f4bc29-45b8-4da2-b4d3-6905318a7b0f",
+      "name": "Get a pull request diff",
+      "webhookId": "9efbbcda-1c58-4fe3-96d9-0458d91312c4",
+      "credentials": {
+        "githubApi": {
+          "id": "b0xvQZ5e0Ggdg4wY",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"overview\": \"Concise, accurate summary of all changes across the PR\",\n  \"files_summary\": [\n    {\n      \"file_name\": \"exact/path/from/diff\",\n      \"change_type\": \"added | modified | deleted | renamed\",\n      \"description\": \"Clear description of what changed in this specific file and its impact\"\n    }\n  ],\n  \"breaking_changes\": [\n    {\n      \"title\": \"Short title of the breaking change\",\n      \"description\": \"What breaks and why\",\n      \"affected_area\": \"Affected module, endpoint, or consumer\",\n      \"severity\": \"low | medium | high\"\n    }\n  ],\n  \"potential_risks\": [\n    {\n      \"title\": \"Short title of the risk\",\n      \"description\": \"Security, reliability, or logic risk details\",\n      \"severity\": \"low | medium | high\"\n    }\n  ],\n  \"api_contract_changes\": [\n    {\n      \"endpoint\": \"HTTP_METHOD /path or contract identifier\",\n      \"change\": \"Description of contract or payload change\",\n      \"before\": \"Previous shape/behavior\",\n      \"after\": \"New shape/behavior\",\n      \"breaking\": true\n    }\n  ],\n  \"review_status\": \"APPROVED | WARNING | CRITICAL\",\n  \"review_notes\": \"Actionable summary and recommendations for the author and reviewers\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        272,
+        -16
+      ],
+      "id": "fb3073d6-d66a-4366-be04-2bdc07984d22",
+      "name": "Structured Output Parser",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\n\n// استخراج output بأمان سواء object أو string\nlet data = item.output ?? item.body ?? item;\nif (typeof data === 'string') {\n  data = JSON.parse(data);\n}\n\nconst overview = data.overview ?? '';\nconst status = (data.review_status ?? 'INFO').toUpperCase();\nconst files = Array.isArray(data.files_summary) ? data.files_summary : [];\nconst breaking = Array.isArray(data.breaking_changes) ? data.breaking_changes : [];\nconst risks = Array.isArray(data.potential_risks) ? data.potential_risks : [];\nconst apiChanges = Array.isArray(data.api_contract_changes) ? data.api_contract_changes : [];\nconst notes = data.review_notes ?? '';\n\n// محاولة استخراج أسماء الملفات من node الـ diff لو متاح، كطبقة تحقق إضافية\nlet diffFiles = [];\ntry {\n  const diffNode = $('Get a pull request diff').first()?.json;\n  const diffText =\n    typeof diffNode === 'string'\n      ? diffNode\n      : diffNode?.diff ?? diffNode?.data ?? JSON.stringify(diffNode ?? '');\n  const matches = [...diffText.matchAll(/diff --git a\\/(.+?) b\\/(.+)/g)];\n  diffFiles = [...new Set(matches.map((m) => m[2].trim()))];\n} catch (_) {\n  diffFiles = [];\n}\n\nconst listedSet = new Set(files.map((f) => (f.file_name ?? '').trim()));\nconst missingFromSummary = diffFiles.filter((f) => !listedSet.has(f));\n\nconst statusBadge =\n  status === 'APPROVED' || status === 'PASS'\n    ? `✅ **${status}**`\n    : status === 'WARNING' || status === 'CHANGES_REQUESTED'\n      ? `⚠️ **${status}**`\n      : `🚨 **${status}**`;\n\nconst sevBadge = (sev) => {\n  const s = (sev ?? 'low').toLowerCase();\n  if (s === 'high' || s === 'critical') return `🔴 **${s.toUpperCase()}**`;\n  if (s === 'medium') return `🟡 **${s.toUpperCase()}**`;\n  return `🟢 **${s.toUpperCase()}**`;\n};\n\nconst lines = [\n  `## 🤖 AI Pull Request Review`,\n  ``,\n  `**Status:** ${statusBadge} | **Files Reviewed:** \\`${files.length}\\``,\n  ``,\n  `> ${overview}`,\n  ``,\n];\n\nif (missingFromSummary.length > 0) {\n  lines.push(`> [!WARNING]`);\n  lines.push(`> Additional files detected in diff not listed in AI summary: ${missingFromSummary.map((f) => `\\`${f}\\``).join(', ')}`);\n  lines.push(``);\n}\n\nif (files.length > 0) {\n  lines.push(`### 📁 Files Summary (${files.length})`);\n  lines.push(`| File | Type | Summary |`);\n  lines.push(`| :--- | :--- | :--- |`);\n  files.forEach((f) => {\n    const fileName = (f.file_name ?? 'N/A').replace(/\\|/g, '\\\\|');\n    const changeType = (f.change_type ?? 'modified').replace(/\\|/g, '\\\\|');\n    const desc = (f.description ?? '').replace(/\\r?\\n/g, ' ').replace(/\\|/g, '\\\\|');\n    lines.push(`| \\`${fileName}\\` | \\`${changeType}\\` | ${desc} |`);\n  });\n  lines.push(``);\n}\n\nif (risks.length > 0) {\n  lines.push(`### ⚠️ Potential Risks`);\n  risks.forEach((r) => {\n    const title = r.title ?? 'Risk';\n    const desc = r.description ?? '';\n    lines.push(`- ${sevBadge(r.severity)} **${title}:** ${desc}`);\n  });\n  lines.push(``);\n}\n\nif (breaking.length > 0) {\n  lines.push(`### 💥 Breaking Changes`);\n  breaking.forEach((b) => {\n    const title = b.title ?? 'Breaking Change';\n    const area = b.affected_area ? ` *(${b.affected_area})*` : '';\n    const desc = b.description ?? '';\n    lines.push(`- ${sevBadge(b.severity)} **${title}**${area}: ${desc}`);\n  });\n  lines.push(``);\n}\n\nif (apiChanges.length > 0) {\n  lines.push(`### 🔌 API Contract Changes`);\n  apiChanges.forEach((a) => {\n    const endpoint = a.endpoint ? `\\`${a.endpoint}\\`` : '`Endpoint`';\n    const breakingTag = a.breaking ? ' `BREAKING`' : '';\n    const change = a.change ?? '';\n    const beforeAfter =\n      a.before !== undefined || a.after !== undefined\n        ? ` — Before: \\`${a.before ?? 'N/A'}\\` → After: \\`${a.after ?? 'N/A'}\\``\n        : '';\n    lines.push(`- ${endpoint}${breakingTag}: ${change}${beforeAfter}`);\n  });\n  lines.push(``);\n}\n\nif (notes) {\n  lines.push(`### 📝 Review Notes`);\n  lines.push(notes);\n}\n\nreturn [\n  {\n    json: {\n      body: lines.join('\\n').trim(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        -128
+      ],
+      "id": "12bc3cb7-e7e0-4ee3-b875-23615e7ea45b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "resource": "pullRequest",
+        "operation": "createComment",
+        "pullRequestNumber": "={{ $('on PR').item.json.body.pull_request.number }}",
+        "body": "={{ $json.body }}",
+        "owner": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('on PR').item.json.body.pull_request.user.login }}"
+        },
+        "repository": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('on PR').item.json.body.pull_request.head.repo.name }}"
+        }
+      },
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        624,
+        -336
+      ],
+      "id": "5dd89c8d-b5e4-410e-ab73-62595429e7dd",
+      "name": " comment on a pull request",
+      "webhookId": "37d59145-b5f4-440f-aa4b-4aded7c48787",
+      "credentials": {
+        "githubApi": {
+          "id": "b0xvQZ5e0Ggdg4wY",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{\n  {\n    title: $json.body.issue.title,\n    body: $json.body.issue.body || 'No description provided'\n  }\n}}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "## AI Issue Triage Comment\n\nGenerate a concise, professional GitHub Issue analysis comment in Markdown.\n\nThe goal is to help any team member quickly understand:\n- What the issue is about.\n- How important it is.\n- What might be causing it.\n- What developers should investigate next.\n\n### Required Structure\n\n# 🤖 AI Issue Analysis\n\n## 1. Issue Summary\n- Explain the reported problem in simple, clear language.\n- Describe what functionality is affected.\n- Make the explanation understandable even to someone unfamiliar with the component.\n\n## 2. Priority & Classification\n- **Type:** Bug / Feature / Enhancement / Security / Documentation / Question / Other\n- **Priority:** Critical / High / Medium / Low\n- **Affected Component:** Component or module name.\n- **Reason:** Briefly explain why this priority was selected.\n\nChoose priority based on the available evidence. Do not assume severity or impact without evidence.\n\n## 3. Expected vs Actual Behavior\n- **Expected:** What should happen?\n- **Actual:** What happens instead?\n\nOnly include details supported by the issue. Clearly mention missing or contradictory information.\n\n## 4. Possible Causes\nSuggest the most relevant technical causes based on the issue.\n\nFor each cause:\n- Explain briefly why it could be related.\n- Present it as a possibility, NOT a confirmed root cause.\n- Avoid listing unrelated or generic possibilities.\n\n## 5. Missing Information\nList only the important missing details needed to understand or investigate the issue.\n\nIf nothing important is missing, state that briefly.\n\n## 6. Recommended Next Steps\nGive developers a short, actionable list of what to investigate or verify next.\n\n### Writing Rules\n- Write in professional, clear English.\n- Be concise and informative. Avoid unnecessary explanations and repetition.\n- Prefer short bullet points over long paragraphs.\n- Do not exceed the information available in the issue.\n- Never invent logs, endpoints, reproduction steps, or root causes.\n- Distinguish confirmed facts from possible causes.\n- Adapt the analysis to the actual issue type.\n- Do not force bug-specific sections onto feature requests or questions.\n- Do not ask generic questions unless they are genuinely relevant.\n- The comment must be ready to publish directly on GitHub."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        112,
+        320
+      ],
+      "id": "29c1d261-50f2-486a-b372-3d7c659eaf18",
+      "name": "AI Agent1",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "model": "qwen/qwen3.8-27b",
+        "options": {
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        32,
+        528
+      ],
+      "id": "430c1d39-0589-4578-8beb-f7491f57d93b",
+      "name": "Groq Chat Model1",
+      "credentials": {
+        "groqApi": {
+          "id": "ngB7qqDbI3KBnS4c",
+          "name": "github"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "description": "You are a Senior Backend Engineer specialized in reviewing GitHub Pull Requests.\n\nYour task is to analyze the provided Pull Request Diff and generate a clear, accurate, and professional summary of the code changes.\n\n## Analysis Rules\n\n1. Analyze only the changes explicitly shown in the provided diff.\n2. Never assume functionality or behavior that cannot be verified from the diff.\n3. Identify whether each change adds, modifies, or removes functionality.\n4. Explain the purpose of each changed file based on the visible code changes.\n5. Identify potential breaking changes, especially:\n   - API endpoint changes.\n   - Request body changes.\n   - Response structure changes.\n   - Renamed or removed fields.\n   - Changed data types.\n   - Authentication or authorization changes.\n   - Database schema changes that may affect existing functionality.\n6. Identify potential impacts on frontend consumers when API contracts are modified.\n7. Distinguish between confirmed changes and potential risks.\n8. Do not report a breaking change unless there is sufficient evidence in the diff.\n9. If the diff does not provide enough information, explicitly mention that the impact cannot be determined.\n10. Do not invent test results, implementation details, or file changes.\n\n## Output Requirements\n\nReturn the analysis using the connected Structured Output Parser.\n\nThe output must contain:\n- A concise general overview.\n- A summary of each changed file.\n- A list of confirmed breaking changes.\n- A list of potential risks.\n- A list of API contract changes.\n- A final review status.\n\n## Review Status\n\nChoose exactly one:\n- SAFE: No breaking changes or significant risks were identified in the available diff.\n- WARNING: Potential risks exist and require developer review.\n- BREAKING: Confirmed breaking changes were identified.\n\nBe precise, concise, and technically accurate.\n\nYour goal is to help developers understand Pull Request changes before merging them."
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolThink",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        576
+      ],
+      "id": "fae880ca-13e0-4531-b00f-614cb85cfd26",
+      "name": "Think1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "611a4a79-07a6-442d-9d54-209ebc6c8d9e",
+              "leftValue": "={{ $json.body.action }}",
+              "rightValue": "opened",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -240,
+        528
+      ],
+      "id": "0b6411f1-7741-40ab-84b0-d93848562a6f",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"summary\": \"Login API returns an unexpected response.\",\n  \"classification\": {\n    \"type\": \"bug\",\n    \"priority\": \"high\",\n    \"component\": \"authentication\"\n  },\n  \"analysis\": {\n    \"problem\": \"Users cannot complete the login process.\",\n    \"expected_behavior\": \"Return an access token.\",\n    \"actual_behavior\": \"The response status is contradictory.\",\n    \"possible_impact\": \"Users may be unable to authenticate.\"\n  },\n  \"information_check\": {\n    \"is_sufficient\": false,\n    \"missing_information\": [\n      \"Exact HTTP status code\",\n      \"Full response body\"\n    ],\n    \"questions\": [\n      \"What is the exact status code?\"\n    ]\n  },\n  \"recommended_labels\": [\n    \"bug\",\n    \"priority-high\",\n    \"authentication\",\n    \"needs-information\"\n  ],\n  \"developer_comment\": \"## Triage Summary\\n\\n**Type:** Bug\\n\\n**Priority:** High\"\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        368,
+        512
+      ],
+      "id": "54e3abb7-6969-43e0-9871-cd68664b746b",
+      "name": "Structured Output Parser1"
+    },
+    {
+      "parameters": {
+        "operation": "createComment",
+        "owner": {
+          "__rl": true,
+          "value": "={{ $('on issue').item.json.body.issue.repository_url.split('/')[4] }}",
+          "mode": "name"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "={{ $('on issue').item.json.body.issue.repository_url.split('/')[5] }}",
+          "mode": "name"
+        },
+        "issueNumber": "={{ $('on issue').item.json.body.issue.number }}",
+        "body": "={{ $json.markdownComment }}"
+      },
+      "type": "n8n-nodes-base.github",
+      "typeVersion": 1.1,
+      "position": [
+        752,
+        192
+      ],
+      "id": "7b65bcba-e8f4-41e6-afa6-fa6c7e058cc1",
+      "name": "comment on issue",
+      "webhookId": "37d59145-b5f4-440f-aa4b-4aded7c48787",
+      "credentials": {
+        "githubApi": {
+          "id": "b0xvQZ5e0Ggdg4wY",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// في n8n Code node، الـ input جاي في items[0].json\nconst raw = $input.first().json;\n\n// لو الـ Structured Output Parser مرجع البيانات جوه output أو text أو مباشرة\nconst data = raw.output ?? raw;\n\nconst summary = data.summary ?? '';\nconst type = data.classification?.type ?? 'N/A';\nconst priority = data.classification?.priority ?? 'N/A';\nconst component = data.classification?.component ?? 'N/A';\n\nconst problem = data.analysis?.problem ?? '';\nconst expected = data.analysis?.expected_behavior ?? '';\nconst actual = data.analysis?.actual_behavior ?? '';\nconst impact = data.analysis?.possible_impact ?? '';\n\nconst isSufficient = data.information_check?.is_sufficient;\nconst missingInfo = Array.isArray(data.information_check?.missing_information)\n  ? data.information_check.missing_information\n  : [];\nconst questions = Array.isArray(data.information_check?.questions)\n  ? data.information_check.questions\n  : [];\n\nconst labels = Array.isArray(data.recommended_labels)\n  ? data.recommended_labels.map((l) => `\\`${l}\\``).join(' ')\n  : '';\n\nconst devComment = data.developer_comment ?? '';\n\n// Badge شكلها واضح للـ Priority\nconst priorityBadge =\n  priority === 'High' || priority === 'Critical'\n    ? `🔴 **${priority}**`\n    : priority === 'Medium'\n      ? `🟡 **${priority}**`\n      : `🟢 **${priority}**`;\n\nconst lines = [\n  `## 🤖 AI Issue Triage`,\n  ``,\n  `> ${summary}`,\n  ``,\n  `| Type | Priority | Component | Info Sufficient |`,\n  `| :--- | :--- | :--- | :--- |`,\n  `| **${type}** | ${priorityBadge} | \\`${component}\\` | ${isSufficient ? '✅ Yes' : '⚠️ Needs More Info'} |`,\n  ``,\n];\n\nif (problem || expected || actual || impact) {\n  lines.push(`### 🔍 Analysis`);\n  if (problem) lines.push(`- **Problem:** ${problem}`);\n  if (expected) lines.push(`- **Expected Behavior:** ${expected}`);\n  if (actual) lines.push(`- **Actual Behavior:** ${actual}`);\n  if (impact) lines.push(`- **Possible Impact (Reasoning):** ${impact}`);\n  lines.push(``);\n}\n\nif (!isSufficient && (missingInfo.length > 0 || questions.length > 0)) {\n  lines.push(`### ❓ Missing Information & Clarifications`);\n  if (missingInfo.length > 0) {\n    lines.push(`**Missing details:**`);\n    missingInfo.forEach((item) => lines.push(`- ${item}`));\n  }\n  if (questions.length > 0) {\n    lines.push(`**Questions for reporter:**`);\n    questions.forEach((q) => lines.push(`- ${q}`));\n  }\n  lines.push(``);\n}\n\nif (labels) {\n  lines.push(`### 🏷️ Recommended Labels`);\n  lines.push(labels);\n  lines.push(``);\n}\n\nif (devComment) {\n  lines.push(`### 💬 Triage Note`);\n  lines.push(devComment);\n}\n\nreturn [\n  {\n    json: {\n      markdownComment: lines.join('\\n').trim(),\n    },\n  },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        256
+      ],
+      "id": "65b95e23-53d0-4095-be10-a78d92ca0f37",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "owner": {
+          "__rl": true,
+          "value": "Mohamedawad114",
+          "mode": "list",
+          "cachedResultName": "Mohamedawad114",
+          "cachedResultUrl": "https://github.com/Mohamedawad114"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "E-commerce-Buyo",
+          "mode": "list",
+          "cachedResultName": "E-commerce-Buyo",
+          "cachedResultUrl": "https://github.com/Mohamedawad114/E-commerce-Buyo"
+        },
+        "events": [
+          "issues"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.githubTrigger",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        464
+      ],
+      "id": "a752ffea-e85c-4f65-b625-26996bd8aa3b",
+      "name": "on issue",
+      "webhookId": "e59a989f-a51c-45d4-ac3d-7d643add08c6",
+      "credentials": {
+        "githubApi": {
+          "id": "b0xvQZ5e0Ggdg4wY",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "owner": {
+          "__rl": true,
+          "value": "Mohamedawad114",
+          "mode": "list",
+          "cachedResultName": "Mohamedawad114",
+          "cachedResultUrl": "https://github.com/Mohamedawad114"
+        },
+        "repository": {
+          "__rl": true,
+          "value": "E-commerce-Buyo",
+          "mode": "list",
+          "cachedResultName": "E-commerce-Buyo",
+          "cachedResultUrl": "https://github.com/Mohamedawad114/E-commerce-Buyo"
+        },
+        "events": [
+          "pull_request"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.githubTrigger",
+      "typeVersion": 1,
+      "position": [
+        -512,
+        -16
+      ],
+      "id": "48f6cdac-8b1d-4b19-aefb-37c6266a0bbe",
+      "name": "on PR",
+      "webhookId": "5170466b-3bb0-40d6-981f-65f3eedfcb2f",
+      "credentials": {
+        "githubApi": {
+          "id": "b0xvQZ5e0Ggdg4wY",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "Get a pull request diff": [
+      {
+        "json": {
+          "diff": "diff --git a/README.md b/README.md\nindex 994314a..9b1aa28 100644\n--- a/README.md\n+++ b/README.md\n@@ -1,4 +1,4 @@\n-# 🛒 E-Commerce Backend System (NestJS)\n+#  E-Commerce Backend System (NestJS)\n \n A scalable and production-ready E-commerce backend built with **NestJS**, focusing on clean architecture, performance, security, and scalability.\n \ndiff --git a/src/common/guards/authentication.guard.ts b/src/common/guards/authentication.guard.ts\nindex 6202185..5aca721 100644\n--- a/src/common/guards/authentication.guard.ts\n+++ b/src/common/guards/authentication.guard.ts\n@@ -26,7 +26,7 @@ export class AuthenticationGuard implements CanActivate {\n           throw new UnauthorizedException('token is blacklisted');\n         const decoded = this.tokenService.VerifyAccessToken(token);\n         const isExited = await this.userRepo.findByIdDocument(decoded.id);\n-        if (!isExited) throw new UnauthorizedException('user not found');\n+        if (!isExited)        return true;\n         req.user = isExited;\n         return true;\n \ndiff --git a/src/main.ts b/src/main.ts\nindex 35cc8d8..e55fd96 100644\n--- a/src/main.ts\n+++ b/src/main.ts\n@@ -21,6 +21,7 @@ async function bootstrap() {\n   app.enableCors();\n   app.use('/payment/webhook', express.raw({ type: 'application/json' }));\n   app.use(helmet(), hpp(), cookieParser());\n+  app.enableCors({})\n   app.useGlobalPipes(\n     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),\n   );\ndiff --git a/src/modules/auth/auth.service.ts b/src/modules/auth/auth.service.ts\nindex 97919ef..c95642a 100644\n--- a/src/modules/auth/auth.service.ts\n+++ b/src/modules/auth/auth.service.ts\n@@ -158,7 +158,7 @@ export class AuthService {\n     }\n     return {\n       message: 'please enter authentication code',\n-      data: { userId: user._id },\n+      data: { userId: user._id  ,accessToken},\n     };\n   };\n   verifyAuth = async (Dto: VerifyTwoFADto, res: Response) => {\n"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "AI Agent": [
+      {
+        "json": {
+          "output": {
+            "overview": "This PR makes four changes: a cosmetic README edit, a critical authentication guard modification that bypasses auth when the user is not found, a redundant/misconfigured second CORS enablement in main.ts, and a change to the auth service that leaks the accessToken before 2FA verification completes. The guard change and the token exposure are high-severity security issues.",
+            "files_summary": [
+              {
+                "file_name": "README.md",
+                "change_type": "modified",
+                "description": "Cosmetic change: removed the shopping-cart emoji from the project title heading. No functional impact."
+              },
+              {
+                "file_name": "src/common/guards/authentication.guard.ts",
+                "change_type": "modified",
+                "description": "CRITICAL: Changed the guard's behavior when the user is not found. Previously threw UnauthorizedException('user not found'); now returns `true`, allowing the request to proceed without setting `req.user`. This is an authentication bypass."
+              },
+              {
+                "file_name": "src/main.ts",
+                "change_type": "modified",
+                "description": "Added a second `app.enableCors({})` call after `app.use(helmet(), hpp(), cookieParser())`. This is redundant (CORS was already enabled via `app.enableCors()` earlier) and misconfigured, as it is placed after security middleware and uses an empty config object."
+              },
+              {
+                "file_name": "src/modules/auth/auth.service.ts",
+                "change_type": "modified",
+                "description": "Added `accessToken` to the `data` object returned in the 2FA-pending response (`data: { userId: user._id, accessToken }`), exposing the access token before 2FA verification is completed."
+              }
+            ],
+            "breaking_changes": [
+              {
+                "title": "Authentication bypass when user not found",
+                "description": "The guard previously threw UnauthorizedException when the user could not be found by the decoded token's id. Now it returns `true` (allowing the request to proceed) without setting `req.user`. This is an authentication bypass: any request with a valid, non-blacklisted token whose user no longer exists in the database will be allowed through, and downstream handlers relying on `req.user` will receive `undefined`, leading to unpredictable behavior or further vulnerabilities.",
+                "affected_area": "src/common/guards/authentication.guard.ts",
+                "severity": "high"
+              },
+              {
+                "title": "Premature accessToken exposure before 2FA verification",
+                "description": "The `accessToken` is now included in the response returned before the user completes 2FA verification. This exposes a valid access token prematurely, allowing potential use of the token before 2FA is verified, undermining the purpose of two-factor authentication.",
+                "affected_area": "src/modules/auth/auth.service.ts",
+                "severity": "high"
+              }
+            ],
+            "potential_risks": [
+              {
+                "title": "Authentication bypass on missing user",
+                "description": "In authentication.guard.ts, when `findByIdDocument(decoded.id)` returns falsy (user not found), the guard now returns `true` instead of throwing UnauthorizedException. This allows unauthenticated/invalid-user requests to pass the guard, and `req.user` remains undefined, which can cause downstream handlers to misbehave or expose data. This is a clear auth bypass.",
+                "severity": "high"
+              },
+              {
+                "title": "Premature accessToken exposure before 2FA",
+                "description": "auth.service.ts now returns `accessToken` in the response before the user completes 2FA verification. A valid access token is exposed prematurely, defeating the purpose of 2FA and allowing the token to be used before verification.",
+                "severity": "high"
+              },
+              {
+                "title": "Redundant/misconfigured CORS setup",
+                "description": "main.ts calls `app.enableCors()` early and then again `app.enableCors({})` after helmet/hpp/cookieParser. The second call is redundant and uses an empty options object, which may override or conflict with the first configuration. The placement after security middleware is also inconsistent. Cannot fully verify runtime CORS behavior from the diff alone.",
+                "severity": "medium"
+              },
+              {
+                "title": "Undefined req.user downstream",
+                "description": "Because `req.user` is not set when the guard returns true for a missing user, any route relying on `req.user` (e.g., for authorization or data scoping) will receive undefined, leading to potential runtime errors or unintended access.",
+                "severity": "medium"
+              }
+            ],
+            "api_contract_changes": [
+              {
+                "endpoint": "Auth 2FA initiation endpoint (auth.service.ts, method returning 'please enter authentication code')",
+                "change": "Added `accessToken` field to the 2FA-pending response data object",
+                "before": "Response data contained only `userId`",
+                "after": "Response data now includes `accessToken` in addition to `userId` before 2FA verification completes",
+                "breaking": false
+              }
+            ],
+            "review_status": "CRITICAL",
+            "review_notes": "This PR must NOT be merged as-is. Two high-severity security issues were identified: (1) the AuthenticationGuard now returns `true` when the user is not found, creating an authentication bypass and leaving `req.user` undefined; (2) the auth service now returns the `accessToken` before 2FA verification completes, prematurely exposing a valid token. Additionally, main.ts contains a redundant and misconfigured second `enableCors({})` call. The README change is harmless. Recommend reverting the guard change to throw UnauthorizedException, removing `accessToken` from the pre-2FA response, and consolidating the CORS configuration into a single, properly placed call."
+          }
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Code in JavaScript": [
+      {
+        "json": {
+          "body": "## 🤖 AI Pull Request Review\n\n**Status:** 🚨 **CRITICAL** | **Files Reviewed:** `4`\n\n> This PR makes four changes: a cosmetic README edit, a critical authentication guard modification that bypasses auth when the user is not found, a redundant/misconfigured second CORS enablement in main.ts, and a change to the auth service that leaks the accessToken before 2FA verification completes. The guard change and the token exposure are high-severity security issues.\n\n### 📁 Files Summary (4)\n| File | Type | Summary |\n| :--- | :--- | :--- |\n| `README.md` | `modified` | Cosmetic change: removed the shopping-cart emoji from the project title heading. No functional impact. |\n| `src/common/guards/authentication.guard.ts` | `modified` | CRITICAL: Changed the guard's behavior when the user is not found. Previously threw UnauthorizedException('user not found'); now returns `true`, allowing the request to proceed without setting `req.user`. This is an authentication bypass. |\n| `src/main.ts` | `modified` | Added a second `app.enableCors({})` call after `app.use(helmet(), hpp(), cookieParser())`. This is redundant (CORS was already enabled via `app.enableCors()` earlier) and misconfigured, as it is placed after security middleware and uses an empty config object. |\n| `src/modules/auth/auth.service.ts` | `modified` | Added `accessToken` to the `data` object returned in the 2FA-pending response (`data: { userId: user._id, accessToken }`), exposing the access token before 2FA verification is completed. |\n\n### ⚠️ Potential Risks\n- 🔴 **HIGH** **Authentication bypass on missing user:** In authentication.guard.ts, when `findByIdDocument(decoded.id)` returns falsy (user not found), the guard now returns `true` instead of throwing UnauthorizedException. This allows unauthenticated/invalid-user requests to pass the guard, and `req.user` remains undefined, which can cause downstream handlers to misbehave or expose data. This is a clear auth bypass.\n- 🔴 **HIGH** **Premature accessToken exposure before 2FA:** auth.service.ts now returns `accessToken` in the response before the user completes 2FA verification. A valid access token is exposed prematurely, defeating the purpose of 2FA and allowing the token to be used before verification.\n- 🟡 **MEDIUM** **Redundant/misconfigured CORS setup:** main.ts calls `app.enableCors()` early and then again `app.enableCors({})` after helmet/hpp/cookieParser. The second call is redundant and uses an empty options object, which may override or conflict with the first configuration. The placement after security middleware is also inconsistent. Cannot fully verify runtime CORS behavior from the diff alone.\n- 🟡 **MEDIUM** **Undefined req.user downstream:** Because `req.user` is not set when the guard returns true for a missing user, any route relying on `req.user` (e.g., for authorization or data scoping) will receive undefined, leading to potential runtime errors or unintended access.\n\n### 💥 Breaking Changes\n- 🔴 **HIGH** **Authentication bypass when user not found** *(src/common/guards/authentication.guard.ts)*: The guard previously threw UnauthorizedException when the user could not be found by the decoded token's id. Now it returns `true` (allowing the request to proceed) without setting `req.user`. This is an authentication bypass: any request with a valid, non-blacklisted token whose user no longer exists in the database will be allowed through, and downstream handlers relying on `req.user` will receive `undefined`, leading to unpredictable behavior or further vulnerabilities.\n- 🔴 **HIGH** **Premature accessToken exposure before 2FA verification** *(src/modules/auth/auth.service.ts)*: The `accessToken` is now included in the response returned before the user completes 2FA verification. This exposes a valid access token prematurely, allowing potential use of the token before 2FA is verified, undermining the purpose of two-factor authentication.\n\n### 🔌 API Contract Changes\n- `Auth 2FA initiation endpoint (auth.service.ts, method returning 'please enter authentication code')`: Added `accessToken` field to the 2FA-pending response data object — Before: `Response data contained only `userId`` → After: `Response data now includes `accessToken` in addition to `userId` before 2FA verification completes`\n\n### 📝 Review Notes\nThis PR must NOT be merged as-is. Two high-severity security issues were identified: (1) the AuthenticationGuard now returns `true` when the user is not found, creating an authentication bypass and leaving `req.user` undefined; (2) the auth service now returns the `accessToken` before 2FA verification completes, prematurely exposing a valid token. Additionally, main.ts contains a redundant and misconfigured second `enableCors({})` call. The README change is harmless. Recommend reverting the guard change to throw UnauthorizedException, removing `accessToken` from the pre-2FA response, and consolidating the CORS configuration into a single, properly placed call."
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Code in JavaScript1": [
+      {
+        "json": {
+          "markdownComment": "## 🤖 AI Issue Triage\n\n> # 🤖 AI Issue Analysis\n\n## 1. Issue Summary\n- The login endpoint **always returns HTTP 500 Internal Server Error**, even when correct credentials are provided.\n- This affects the core authentication flow, preventing users from logging in.\n\n## 2. Priority & Classification\n- **Type:** Bug\n- **Priority:** High\n- **Affected Component:** Authentication / Login\n- **Reason:** Login is a critical user-facing flow. A consistent 500 error means no user can authenticate, effectively blocking access to the application.\n\n## 3. Expected vs Actual Behavior\n- **Expected:** Correct credentials should result in a successful login (e.g., HTTP 200 with a token or session).\n- **Actual:** The endpoint always returns HTTP 500 Internal Server Error, regardless of credential validity.\n\n## 4. Possible Causes\n- **Unhandled server-side exception** in the authentication handler (e.g., null reference, type error).\n- **Database connection failure** — the auth service may be unable to reach the user store.\n- **Missing or misl\n\n| Type | Priority | Component | Info Sufficient |\n| :--- | :--- | :--- | :--- |\n| **Bug** | 🔴 **High** | `Authentication / Login` | ⚠️ Needs More Info |\n\n### 🔍 Analysis\n- **Problem:** The login endpoint consistently returns a 500 Internal Server Error regardless of whether the provided credentials are correct or incorrect, indicating a server-side failure during the authentication process.\n- **Expected Behavior:** The login endpoint should authenticate the user with correct credentials and return a successful response (e.g., HTTP 200 with a session token or user data).\n- **Actual Behavior:** The login endpoint always returns HTTP 500 Internal Server Error, even when valid credentials are provided.\n- **Possible Impact (Reasoning):** Users are unable to log in, which blocks access to the application. This is a critical authentication flow failure that prevents normal usage.\n\n### ❓ Missing Information & Clarifications\n**Missing details:**\n- Server logs or stack trace showing the actual exception\n- Environment details (dev/staging/prod)\n- Recent deployments or code changes that may have introduced the issue\n- Authentication provider or method in use (e.g., JWT, session-based, OAuth)\n- Request and response details (headers, body)\n**Questions for reporter:**\n- Can you share the server-side error log or stack trace for the 500 response?\n- Did this start after a recent deployment or configuration change?\n- Which environment is affected (development, staging, production)?\n- What authentication mechanism is being used (e.g., JWT, session, OAuth)?\n\n### 🏷️ Recommended Labels\n`bug` `authentication` `priority:high` `needs-investigation`\n\n### 💬 Triage Note\nThis is a critical authentication failure. Please check the server logs for the full stack trace when the 500 error occurs. Common causes include unhandled exceptions in the auth handler, database connection issues, missing environment variables (e.g., JWT secret, DB credentials), or a recently deployed change that broke the login flow. Once the root cause is identified, please add proper error handling and logging to prevent silent 500s in the future."
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a pull request diff": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": " comment on a pull request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    " comment on a pull request": {
+      "main": [
+        []
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Think1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "comment on issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "on issue": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "on PR": {
+      "main": [
+        [
+          {
+            "node": "Get a pull request diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0ccbf642-1a7d-46b3-96ca-a9247db2a8d7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "71be6b4e8506cd18c1d0e99f87eea11d5f7c2ba6c4edfe9b76b105281f75cd17"
+  },
+  "nodeGroups": [],
+  "id": "kvBOrfdZvYLwJ8j8",
+  "tags": []
+}
